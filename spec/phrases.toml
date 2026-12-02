@@ -1,0 +1,61 @@
+# Command grammar for ebc — shared by the Android app and (later) the desktop client.
+# Format is a strict TOML subset so both parsers stay tiny: [[command]] blocks, bare-string
+# values, and one [wake] section. Anything after # is a comment.
+
+[wake]
+keywords = ["computer", "hey computer"]
+
+[[command]]
+id = "next"
+action = "next"
+phrases = ["next", "next track", "next song", "skip", "skip track", "skip this one"]
+
+[[command]]
+id = "previous"
+action = "previous"
+phrases = ["previous", "previous track", "back", "go back", "last song"]
+
+[[command]]
+id = "play"
+action = "play"
+phrases = ["play", "play music", "resume", "continue", "keep going"]
+
+[[command]]
+id = "pause"
+action = "pause"
+phrases = ["pause", "pause music", "stop music", "stop"]
+
+[[command]]
+id = "toggle"
+action = "play_pause"
+phrases = ["play pause", "toggle"]
+
+[[command]]
+id = "volume_up"
+action = "volume_up"
+phrases = ["volume up", "louder", "turn it up", "turn it up a bit"]
+
+[[command]]
+id = "volume_down"
+action = "volume_down"
+phrases = ["volume down", "quieter", "turn it down", "turn it down a bit"]
+
+[[command]]
+id = "volume_set"
+action = "volume_set"
+phrases = ["volume {n} percent", "set volume to {n}"]
+
+[[command]]
+id = "seek_forward"
+action = "seek_forward"
+phrases = ["forward {n} seconds", "skip ahead {n} seconds", "forward"]
+
+[[command]]
+id = "seek_back"
+action = "seek_back"
+phrases = ["rewind", "go back {n} seconds", "back {n} seconds", "start over", "restart"]
+
+[[command]]
+id = "status"
+action = "status"
+phrases = ["whats playing", "what is this", "what song is this", "now playing"]

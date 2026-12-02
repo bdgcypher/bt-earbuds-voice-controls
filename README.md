@@ -1,2 +1,15 @@
 # bt-earbuds-voice-controls
-Voice controls for controlling media playback using bluetooth earbuds
+
+Always-listening voice control (transport, volume, seek, "what's playing") for whatever media is
+currently playing, on Android first and Arch Linux second.
+
+- [docs/PLAN.md](docs/PLAN.md) — architecture, stack decision, risks, milestones.
+- [android/README.md](android/README.md) — the Android MVP: build, install, commands, limits.
+- [spec/phrases.toml](spec/phrases.toml) — the command grammar, shared by every client.
+
+```sh
+cd android && ./gradlew :app:assembleDebug
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+Say **"computer next track"**.

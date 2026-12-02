@@ -1,0 +1,287 @@
+package dev.ebc.voice
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.media.AudioFormat
+import android.media.AudioManager
+import android.media.AudioRecord
+import android.media.MediaRecorder
+import android.media.ToneGenerator
+import android.os.IBinder
+import dev.ebc.Config
+import dev.ebc.Term
+import dev.ebc.core.Actions
+import dev.ebc.core.Grammar
+import dev.ebc.core.Matcher
+import dev.ebc.core.Text
+import dev.ebc.media.MediaBackend
+import dev.ebc.ui.MainActivity
+import java.io.File
+import kotlin.concurrent.thread
+import org.vosk.Model
+import org.vosk.Recognizer
+
+/**
+ * Always-listening foreground service. Holds the earbud microphone route, streams audio into Vosk
+ * with the grammar constrained to our command set, and turns recognised text into media actions.
+ */
+class VoiceService : Service() {
+
+    companion object {
+        const val ACTION_START = "dev.ebc.action.START"
+        const val ACTION_STOP = "dev.ebc.action.STOP"
+
+        private const val CHANNEL = "ebc"
+        private const val NOTIFICATION_ID = 7
+        private const val SAMPLE_RATE = 16000
+
+        /** Number words stuffed into the grammar so "volume thirty" can be understood. */
+        private val NUMBER_WORDS = listOf("ten", "fifteen", "twenty", "thirty", "forty five", "sixty", "ninety")
+
+        @Volatile var listening: Boolean = false
+            private set
+        @Volatile var routeLabel: String = "—"
+            private set
+        @Volatile var lastHeard: String = ""
+            private set
+        @Volatile var lastCommand: String = ""
+            private set
+    }
+
+    private var worker: Thread? = null
+
+    @Volatile private var running = false
+    private var tone: ToneGenerator? = null
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        startInForeground()
+        if (!running) {
+            running = true
+            listening = true
+            worker = thread(name = "ebc-voice") { pipeline() }
+        }
+        return START_STICKY
+    }
+
+    override fun onDestroy() {
+        running = false
+        listening = false
+        runCatching { RouteInfo.close(this) }
+        tone?.release()
+        tone = null
+        Term.dim("listener stopped")
+        super.onDestroy()
+    }
+
+    private fun startInForeground() {
+        val manager = getSystemService(NotificationManager::class.java)
+        if (manager.getNotificationChannel(CHANNEL) == null) {
+            manager.createNotificationChannel(
+                NotificationChannel(CHANNEL, "listening", NotificationManager.IMPORTANCE_LOW)
+            )
+        }
+        val open = PendingIntent.getActivity(
+            this, 1, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE
+        )
+        val stop = PendingIntent.getService(
+            this, 2, Intent(this, VoiceService::class.java).setAction(ACTION_STOP),
+            PendingIntent.FLAG_IMMUTABLE
+        )
+        val notification: Notification = Notification.Builder(this, CHANNEL)
+            .setContentTitle("ebc — listening")
+            .setContentText("say \"computer next track\"")
+            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setContentIntent(open)
+            .addAction(Notification.Action.Builder(null, "Stop", stop).build())
+            .build()
+        startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+    }
+
+    // ------------------------------------------------------------------ pipeline
+
+    private fun pipeline() {
+        val grammar = loadGrammar() ?: return
+        val matcher = Matcher(grammar)
+        val media = MediaBackend(this)
+        val wakeWords = grammar.wakeKeywords.map { Text.normalize(it) }
+        val requireWake = Config.requireWake(this)
+
+        Term.out("grammar: ${grammar.commands.size} commands · wake ${grammar.wakeKeywords}")
+
+        val modelDir = ModelStore.ensure(filesDir) { Term.dim(it) } ?: run {
+            stopSelf()
+            return
+        }
+
+        val route = RouteInfo.probe(this)
+        routeLabel = "${route.kind}: ${route.label}"
+        Term.out("route: ${route.label}")
+        if (route.degradesMusic) {
+            Term.err("classic SCO route — music will sound like a call while listening")
+        }
+        if (route.device == null) {
+            Term.err("no earbud mic route found; pair the buds or using the device mic")
+        } else if (!RouteInfo.open(this, route)) {
+            Term.err("could not latch the earbud route; continuing with whatever is default")
+        }
+
+        val model = runCatching { Model(modelDir.absolutePath) }
+            .getOrElse {
+                Term.err("model load failed: ${it.javaClass.simpleName} ${it.message ?: ""}")
+                stopSelf()
+                return
+            }
+        val recognizer = runCatching { Recognizer(model, SAMPLE_RATE.toFloat()) }
+            .getOrElse {
+                Term.err("recognizer failed: ${it.javaClass.simpleName}")
+                runCatching { model.close() }
+                stopSelf()
+                return
+            }
+        runCatching { recognizer.setGrammar(grammarJson(grammar)) }
+            .onFailure { Term.dim("grammar constraint unavailable; using the full model vocabulary") }
+
+        tone = runCatching { ToneGenerator(AudioManager.STREAM_MUSIC, 40) }.getOrNull()
+
+        val recorder = buildRecorder(route)
+        if (recorder == null) {
+            stopSelf()
+            return
+        }
+        recorder.startRecording()
+        Term.out(
+            if (requireWake) "listening for \"${grammar.wakeKeywords.firstOrNull() ?: "…"}\""
+            else "listening (wake word off)"
+        )
+
+        val buffer = ShortArray(3200) // 200 ms at 16 kHz
+        var lastPartialAt = 0L
+        try {
+            while (running) {
+                val read = recorder.read(buffer, 0, buffer.size)
+                if (read <= 0) continue
+                if (recognizer.acceptWaveForm(buffer, read)) {
+                    handle(field(recognizer.result), matcher, media, wakeWords, requireWake)
+                } else {
+                    val now = System.currentTimeMillis()
+                    if (now - lastPartialAt > 1200) {
+                        lastPartialAt = now
+                        val partial = field(recognizer.partialResult)
+                        if (partial.isNotBlank()) lastHeard = partial
+                    }
+                }
+            }
+        } finally {
+            runCatching { recorder.stop() }
+            runCatching { recorder.release() }
+            runCatching { recognizer.close() }
+            runCatching { model.close() }
+            runCatching { RouteInfo.close(this) }
+        }
+    }
+
+    private fun loadGrammar(): Grammar? = runCatching {
+        assets.open("phrases.toml").bufferedReader().use { Grammar.parse(it.readText()) }
+    }.getOrElse {
+        Term.err("grammar asset: ${it.javaClass.simpleName}")
+        null
+    }
+
+    private fun handle(
+        text: String,
+        matcher: Matcher,
+        media: MediaBackend,
+        wakeWords: List<String>,
+        requireWake: Boolean
+    ) {
+        if (text.isBlank()) return
+        lastHeard = text
+        val normalized = Text.normalize(text)
+
+        if (requireWake && wakeWords.none { normalized == it || normalized.startsWith("$it ") }) {
+            Term.dim("heard \"$text\" — no wake word")
+            return
+        }
+
+        val match = matcher.match(text)
+        if (match == null) {
+            Term.dim("heard \"$text\" — no command")
+            return
+        }
+        val action = Actions.resolve(match.action, match.slots)
+        if (action == null) {
+            Term.dim("unmapped action ${match.action}")
+            return
+        }
+        val outcome = media.execute(action)
+        lastCommand = "${match.commandId} ${"%.2f".format(match.score)}"
+        Term.cmd("$ ${match.commandId} · $outcome")
+        tone?.startTone(ToneGenerator.TONE_PROP_ACK, 70)
+    }
+
+    private fun buildRecorder(route: RouteInfo): AudioRecord? {
+        val minimum = AudioRecord.getMinBufferSize(
+            SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
+        )
+        val recorder = runCatching {
+            AudioRecord.Builder()
+                .setAudioSource(MediaRecorder.AudioSource.VOICE_RECOGNITION)
+                .setAudioFormat(
+                    AudioFormat.Builder()
+                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                        .setSampleRate(SAMPLE_RATE)
+                        .setChannelMask(AudioFormat.CHANNEL_IN_MONO)
+                        .build()
+                )
+                .setBufferSizeInBytes(maxOf(minimum * 4, 8192))
+                .build()
+        }.getOrElse {
+            Term.err("AudioRecord: ${it.javaClass.simpleName}")
+            return null
+        }
+        route.device?.let { recorder.setPreferredDevice(it) }
+        Term.dim("capture: ${RouteInfo.describe(recorder.routedDevice)}")
+        return recorder
+    }
+
+    /**
+     * Vosk grammar: every phrase, plus each phrase behind each wake keyword, plus "[unk]" so
+     * out-of-grammar speech decodes to junk instead of being forced onto a command.
+     */
+    private fun grammarJson(grammar: Grammar): String {
+        val phrases = linkedSetOf<String>()
+        for (command in grammar.commands) {
+            for (template in command.phrases) {
+                val variants = if (template.contains("{n}")) {
+                    NUMBER_WORDS.map { template.replace("{n}", it) }
+                } else {
+                    listOf(template)
+                }
+                for (variant in variants) {
+                    phrases += variant
+                    for (wake in grammar.wakeKeywords) phrases += "$wake $variant"
+                }
+            }
+        }
+        phrases += grammar.wakeKeywords
+        phrases += "[unk]"
+        return phrases.joinToString(prefix = "[", postfix = "]", separator = ",") { "\"" + escape(it) + "\"" }
+    }
+
+    private fun escape(value: String) = value.replace("\\", "").replace("\"", "")
+
+    /** Vosk returns small JSON objects; a text-field pluck avoids a JSON dependency. */
+    private fun field(json: String): String =
+        Regex("\"text\"\\s*:\\s*\"([^\"]*)\"").find(json)?.groupValues?.get(1)?.trim() ?: ""
+}
