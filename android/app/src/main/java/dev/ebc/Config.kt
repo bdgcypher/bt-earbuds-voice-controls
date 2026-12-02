@@ -9,11 +9,14 @@ object Config {
     const val MIC_DEVICE = "device"
 
     private const val FILE = "ebc"
-    private const val REQUIRE_WAKE = "requireWake"
+    // "V2" so an install that had the old "computer" wake word stored does not keep requiring a
+    // keyword that no longer exists; everyone lands on the new default instead.
+    private const val REQUIRE_WAKE = "requireWakeV2"
     private const val MIC_SOURCE = "micSource"
 
+    /** Off by default: the app listens for commands directly, with no wake word in front. */
     fun requireWake(context: Context): Boolean =
-        prefs(context).getBoolean(REQUIRE_WAKE, true)
+        prefs(context).getBoolean(REQUIRE_WAKE, false)
 
     fun setRequireWake(context: Context, value: Boolean) {
         prefs(context).edit().putBoolean(REQUIRE_WAKE, value).apply()

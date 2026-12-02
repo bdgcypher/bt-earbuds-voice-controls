@@ -1,8 +1,8 @@
 # ebc — Android MVP
 
-Always-listening voice control for whatever media is currently playing. Say **"computer next track"**,
-**"computer pause"**, **"computer volume up"**, **"computer forward thirty seconds"**,
-**"computer what's playing"** — all offline, all on device.
+Always-listening voice control for whatever media is currently playing. Say **"next track"**,
+**"pause"**, **"volume up"**, **"forward thirty seconds"**, **"what's playing"** — no wake word by
+default, all offline, all on device.
 
 Everything the app does shows up in its own terminal log, so a wrong guess is visible rather than
 mysterious.
@@ -28,7 +28,7 @@ framework-views app with Vosk's native library, ~40 MB debug because it carries 
 3. Connect the earbuds, start music, tap **start**. The first start downloads the 41 MB speech model
    once (offline afterwards). For an offline install:
    `adb push vosk-model-small-en-us-0.15 /data/data/dev.ebc/files/`
-4. Say **"computer next track"**.
+4. Say **"next track"**.
 
 The header shows the live route. `BLE_HEADSET` means LE Audio — music keeps its quality while the mic
 is open. `BLUETOOTH_SCO` means the Classic call profile, and the log says so explicitly, because that
@@ -67,8 +67,10 @@ mode makes music sound like a phone call for as long as the mic is held.
   APIs.
 - **No EQ**. Deliberate: Android per-session `AudioEffect` works for some players and silently not
   others; the real EQ story is PipeWire on Linux.
-- **Wake word "computer"** may collide with podcasts and lyrics. `wake` toggles the requirement, and
-  the phrase list lives in `spec/phrases.toml`.
+- **No wake word by default**, so a stray "play" or "back" in a podcast can fire a command. Only an
+  exact or number-template match counts in that mode; a phrase merely contained in a sentence is
+  ignored. The `wake` capsule turns the requirement on and then demands `media` / `audio` in front of
+  every phrase. The phrase list lives in `spec/phrases.toml`.
 - **Battery**: the service holds a microphone foreground service with a persistent notification, which
   Android 14 requires. Expect it in the battery stats.
 - **Volume**: `STREAM_MUSIC` volume is mirrored to the buds over AVRCP absolute volume *if the buds

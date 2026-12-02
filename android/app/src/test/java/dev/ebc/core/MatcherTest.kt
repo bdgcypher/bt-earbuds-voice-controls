@@ -40,7 +40,7 @@ class MatcherTest {
     fun grammarLoads() {
         assumeTrue(grammar.commands.isNotEmpty())
         assertEquals(11, grammar.commands.size)
-        assertEquals(listOf("computer", "hey computer"), grammar.wakeKeywords)
+        assertEquals(listOf("media", "audio"), grammar.wakeKeywords)
     }
 
     @Test
@@ -59,9 +59,9 @@ class MatcherTest {
 
     @Test
     fun wakeWordIsStripped() {
-        assertAction(Action.Next, "computer next track")
-        assertAction(Action.Pause, "hey computer pause the music")
-        assertAction(Action.Status, "computer whats playing")
+        assertAction(Action.Next, "media next track")
+        assertAction(Action.Pause, "audio pause the music")
+        assertAction(Action.Status, "media whats playing")
     }
 
     @Test

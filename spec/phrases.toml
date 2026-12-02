@@ -3,7 +3,9 @@
 # values, and one [wake] section. Anything after # is a comment.
 
 [wake]
-keywords = ["computer", "hey computer"]
+# Optional. Off by default: plain phrases are commands on their own. When the wake word is turned on
+# in the app, one of these has to lead every phrase.
+keywords = ["media", "audio"]
 
 [[command]]
 id = "next"

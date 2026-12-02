@@ -14,6 +14,10 @@ data class Match(
  *
  * Scoring: exact phrase 1.00, phrase template with a captured number 0.97, phrase fully contained in
  * the utterance 0.90, otherwise token overlap / edit similarity.
+ *
+ * [wholeUtteranceOnly] exists for the no-wake-word mode. With a wake word, "media play that thing"
+ * should still work, so a contained phrase is accepted; with nothing gating the utterance, a phrase
+ * merely sitting inside a sentence ("I'll play it later") must not fire a command.
  */
 class Matcher(
     private val grammar: Grammar,
@@ -21,7 +25,7 @@ class Matcher(
     private val margin: Double = 0.05
 ) {
 
-    fun match(utterance: String): Match? {
+    fun match(utterance: String, wholeUtteranceOnly: Boolean = false): Match? {
         val candidates = mutableListOf<Match>()
         for (text in candidatesFor(utterance)) {
             for (command in grammar.commands) {
@@ -33,6 +37,7 @@ class Matcher(
         }
         val best = candidates.maxByOrNull { it.score } ?: return null
         if (best.score < threshold) return null
+        if (wholeUtteranceOnly && best.score < TEMPLATE_ONLY) return null
         val rival = candidates.any { it.action != best.action && it.score > best.score - margin }
         return if (rival) null else best
     }
@@ -83,6 +88,7 @@ class Matcher(
 
     private companion object {
         const val SLOT = "{n}"
+        const val TEMPLATE_ONLY = 0.96
         const val MARKER = "zslotz"
     }
 }

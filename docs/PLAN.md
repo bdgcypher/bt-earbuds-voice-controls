@@ -161,8 +161,8 @@ Declarative, so both apps read the same file and adding a phrase never means cha
 
 ```toml
 [wake]
-# KWS keywords; any of these arms the listener
-keywords = ["computer", "hey computer"]
+# Optional; off by default. When on, one of these has to lead the phrase.
+keywords = ["media", "audio"]
 
 [[command]]
 id = "next"
@@ -303,7 +303,7 @@ never gets voice control, which beats all-day phone-call audio. If S2 fails on b
 to `source = "device"` and continue — the plan is otherwise unaffected.
 
 **M1 — Android MVP.** Live terminal UI: scrolling ANSI log, last transcript, now-playing line.
-Transport + volume + seek + status. Grammar hardcoded. Wake word "computer". Sideloadable APK. —
+Transport + volume + seek + status. Grammar hardcoded. No wake word by default (media/audio optional). Sideloadable APK. —
 *built: `android/`, grammar loaded from `spec/phrases.toml`, 9 matcher unit tests.*
 
 **M2 — Grammar + configurable.** `phrases.toml` in app assets, settings screen (wake word,
@@ -346,8 +346,8 @@ deprecated and per-session only, so it works for some players and silently not o
 
 ## 11. Open, to settle while building
 
-1. Wake phrase. "computer" is the coder-joke default and KWS is open-vocabulary, so it's free to
-   change; needs a phrase that doesn't collide with your music or podcasts.
+1. Wake phrase. Off by default as of v0.0.4 at the user's request; when enabled it is "media" /
+   "audio" — short and unlikely in lyrics. KWS is open-vocabulary, so it is free to change again.
 2. Whether the Android UI is a full-screen terminal or a floating overlay — an overlay is more
    useful mid-music, a terminal is more on-theme.
 3. Feedback loop: silent, a short blip, or spoken confirmation ("paused"). Spoken costs latency.

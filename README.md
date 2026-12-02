@@ -12,4 +12,4 @@ cd android && ./gradlew :app:assembleDebug
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Say **"computer next track"**.
+Say **"next track"** — no wake word, straight to the command.

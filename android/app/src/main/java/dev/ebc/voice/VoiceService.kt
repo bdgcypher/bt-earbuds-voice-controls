@@ -101,7 +101,7 @@ class VoiceService : Service() {
             this, 2, Intent(this, VoiceService::class.java).setAction(ACTION_STOP),
             PendingIntent.FLAG_IMMUTABLE
         )
-        val wake = if (Config.requireWake(this)) "say \"computer next track\"" else "listening"
+        val wake = if (Config.requireWake(this)) "say \"media next track\"" else "listening — no wake word"
         val notification: Notification = Notification.Builder(this, CHANNEL)
             .setContentTitle("ebc — listening")
             .setContentText(wake)
@@ -122,7 +122,8 @@ class VoiceService : Service() {
         val requireWake = Config.requireWake(this)
         val earbudMic = Config.micSource(this) == Config.MIC_EARBUD
 
-        Term.out("grammar: ${grammar.commands.size} commands · wake required: $requireWake")
+        val wakeSummary = if (requireWake) grammar.wakeKeywords.joinToString(" / ") else "off"
+        Term.out("grammar: ${grammar.commands.size} commands · wake word: $wakeSummary")
         if (!SessionWatcher.granted()) {
             Term.err("no notification access — transport falls back to blind media keys (tap grant)")
         }
@@ -225,7 +226,7 @@ class VoiceService : Service() {
             return
         }
 
-        val match = matcher.match(text)
+        val match = matcher.match(text, wholeUtteranceOnly = !requireWake)
         if (match == null) {
             Term.dim("heard \"$text\" — no command")
             return
