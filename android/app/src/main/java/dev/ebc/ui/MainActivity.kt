@@ -17,6 +17,7 @@ import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import dev.ebc.BuildConfig
 import dev.ebc.Config
 import dev.ebc.Term
 import dev.ebc.core.Action
@@ -88,6 +89,10 @@ class MainActivity : Activity() {
         )
         val rowThree = row(
             "grant" to { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) },
+            "mic" to {
+                val mode = Config.toggleMic(this)
+                Term.dim("mic: $mode — restart the listener to apply")
+            },
             "route" to {
                 val route = RouteInfo.probe(this)
                 Term.out("route: ${route.label} · ${route.kind}")
@@ -141,8 +146,9 @@ class MainActivity : Activity() {
         val sessions = if (SessionWatcher.granted()) "granted" else "missing"
         val heard = VoiceService.lastHeard.ifBlank { "—" }
         val last = VoiceService.lastCommand.ifBlank { "—" }
+        val mic = Config.micSource(this)
         return buildString {
-            appendLine("ebc 0.1  ·  listening: $listening  ·  wake: $wake")
+            appendLine("ebc ${BuildConfig.VERSION_NAME}  ·  listening: $listening  ·  wake: $wake  ·  mic: $mic")
             appendLine("route: ${route.kind} ${route.label}")
             appendLine("notifications: $sessions   last: $last")
             append("heard: $heard")

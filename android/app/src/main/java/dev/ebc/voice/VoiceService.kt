@@ -20,14 +20,14 @@ import dev.ebc.core.Grammar
 import dev.ebc.core.Matcher
 import dev.ebc.core.Text
 import dev.ebc.media.MediaBackend
+import dev.ebc.media.SessionWatcher
 import dev.ebc.ui.MainActivity
-import java.io.File
 import kotlin.concurrent.thread
 import org.vosk.Model
 import org.vosk.Recognizer
 
 /**
- * Always-listening foreground service. Holds the earbud microphone route, streams audio into Vosk
+ * Always-listening foreground service. Holds the chosen microphone route, streams audio into Vosk
  * with the grammar constrained to our command set, and turns recognised text into media actions.
  */
 class VoiceService : Service() {
@@ -42,6 +42,9 @@ class VoiceService : Service() {
 
         /** Number words stuffed into the grammar so "volume thirty" can be understood. */
         private val NUMBER_WORDS = listOf("ten", "fifteen", "twenty", "thirty", "forty five", "sixty", "ninety")
+
+        /** Vosk's filler token for anything outside the grammar. */
+        private const val UNKNOWN = "[unk]"
 
         @Volatile var listening: Boolean = false
             private set
@@ -98,9 +101,10 @@ class VoiceService : Service() {
             this, 2, Intent(this, VoiceService::class.java).setAction(ACTION_STOP),
             PendingIntent.FLAG_IMMUTABLE
         )
+        val wake = if (Config.requireWake(this)) "say \"computer next track\"" else "listening"
         val notification: Notification = Notification.Builder(this, CHANNEL)
             .setContentTitle("ebc — listening")
-            .setContentText("say \"computer next track\"")
+            .setContentText(wake)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setContentIntent(open)
             .addAction(Notification.Action.Builder(null, "Stop", stop).build())
@@ -116,8 +120,12 @@ class VoiceService : Service() {
         val media = MediaBackend(this)
         val wakeWords = grammar.wakeKeywords.map { Text.normalize(it) }
         val requireWake = Config.requireWake(this)
+        val earbudMic = Config.micSource(this) == Config.MIC_EARBUD
 
-        Term.out("grammar: ${grammar.commands.size} commands · wake ${grammar.wakeKeywords}")
+        Term.out("grammar: ${grammar.commands.size} commands · wake required: $requireWake")
+        if (!SessionWatcher.granted()) {
+            Term.err("no notification access — transport falls back to blind media keys (tap grant)")
+        }
 
         val modelDir = ModelStore.ensure(filesDir) { Term.dim(it) } ?: run {
             stopSelf()
@@ -125,15 +133,18 @@ class VoiceService : Service() {
         }
 
         val route = RouteInfo.probe(this)
-        routeLabel = "${route.kind}: ${route.label}"
-        Term.out("route: ${route.label}")
-        if (route.degradesMusic) {
-            Term.err("classic SCO route — music will sound like a call while listening")
-        }
-        if (route.device == null) {
-            Term.err("no earbud mic route found; pair the buds or using the device mic")
-        } else if (!RouteInfo.open(this, route)) {
-            Term.err("could not latch the earbud route; continuing with whatever is default")
+        routeLabel = if (earbudMic) "${route.kind}: ${route.label}" else "DEVICE mic (buds untouched)"
+        if (earbudMic) {
+            Term.out("route: ${route.label}")
+            if (route.degradesMusic) {
+                Term.err("classic SCO route — music drops to call quality while listening (tap mic for the phone mic)")
+            }
+            when {
+                route.device == null -> Term.err("no earbud mic route; using the device mic")
+                !RouteInfo.open(this, route) -> Term.err("could not latch the earbud route; using the default mic")
+            }
+        } else {
+            Term.out("mic: device — earbud route untouched, music keeps its quality")
         }
 
         val model = runCatching { Model(modelDir.absolutePath) }
@@ -149,12 +160,12 @@ class VoiceService : Service() {
                 stopSelf()
                 return
             }
-        runCatching { recognizer.setGrammar(grammarJson(grammar)) }
+        runCatching { recognizer.setGrammar(grammarJson(grammar, requireWake)) }
             .onFailure { Term.dim("grammar constraint unavailable; using the full model vocabulary") }
 
         tone = runCatching { ToneGenerator(AudioManager.STREAM_MUSIC, 40) }.getOrNull()
 
-        val recorder = buildRecorder(route)
+        val recorder = buildRecorder(if (earbudMic) route else null)
         if (recorder == null) {
             stopSelf()
             return
@@ -205,7 +216,7 @@ class VoiceService : Service() {
         wakeWords: List<String>,
         requireWake: Boolean
     ) {
-        if (text.isBlank()) return
+        if (text.isBlank() || text.equals(UNKNOWN, ignoreCase = true)) return
         lastHeard = text
         val normalized = Text.normalize(text)
 
@@ -230,7 +241,7 @@ class VoiceService : Service() {
         tone?.startTone(ToneGenerator.TONE_PROP_ACK, 70)
     }
 
-    private fun buildRecorder(route: RouteInfo): AudioRecord? {
+    private fun buildRecorder(preferredRoute: RouteInfo?): AudioRecord? {
         val minimum = AudioRecord.getMinBufferSize(
             SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
         )
@@ -250,16 +261,21 @@ class VoiceService : Service() {
             Term.err("AudioRecord: ${it.javaClass.simpleName}")
             return null
         }
-        route.device?.let { recorder.setPreferredDevice(it) }
+        preferredRoute?.device?.let { recorder.setPreferredDevice(it) }
         Term.dim("capture: ${RouteInfo.describe(recorder.routedDevice)}")
         return recorder
     }
 
     /**
-     * Vosk grammar: every phrase, plus each phrase behind each wake keyword, plus "[unk]" so
-     * out-of-grammar speech decodes to junk instead of being forced onto a command.
+     * Vosk grammar. This is the load-bearing part of wake word handling: with the wake word
+     * required, ONLY the prefixed phrases go in, because a decoder given both variants reliably
+     * picks the shorter one — the wake word then never appears in the transcript and the gate
+     * rejects every command. With the wake word off, only the bare phrases go in.
+     *
+     * "[unk]" is included so that non-command speech decodes to filler instead of being forced
+     * onto the nearest command.
      */
-    private fun grammarJson(grammar: Grammar): String {
+    private fun grammarJson(grammar: Grammar, requireWake: Boolean): String {
         val phrases = linkedSetOf<String>()
         for (command in grammar.commands) {
             for (template in command.phrases) {
@@ -269,13 +285,15 @@ class VoiceService : Service() {
                     listOf(template)
                 }
                 for (variant in variants) {
-                    phrases += variant
-                    for (wake in grammar.wakeKeywords) phrases += "$wake $variant"
+                    if (requireWake) {
+                        for (wake in grammar.wakeKeywords) phrases += "$wake $variant"
+                    } else {
+                        phrases += variant
+                    }
                 }
             }
         }
-        phrases += grammar.wakeKeywords
-        phrases += "[unk]"
+        phrases += UNKNOWN
         return phrases.joinToString(prefix = "[", postfix = "]", separator = ",") { "\"" + escape(it) + "\"" }
     }
 
