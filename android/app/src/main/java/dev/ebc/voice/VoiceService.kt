@@ -85,7 +85,7 @@ class VoiceService : Service() {
         running = false
         listening = false
         micSharedWith = ""
-        runCatching { RouteInfo.close(this) }
+        if (!inCall()) runCatching { RouteInfo.close(this) }
         tone?.release()
         tone = null
         Term.dim("listener stopped")
@@ -140,19 +140,20 @@ class VoiceService : Service() {
 
         val route = RouteInfo.probe(this)
         routeLabel = if (earbudMic) "${route.kind}: ${route.label}" else "DEVICE mic (buds untouched)"
+        var preferred: RouteInfo? = if (earbudMic && route.device != null) route else null
+        var routeLatched = false
         if (earbudMic) {
             Term.out("route: ${route.label}")
             if (route.degradesMusic) {
                 Term.err("classic SCO route — music drops to call quality while listening (tap mic for the phone mic)")
             }
-            when {
-                route.device == null -> Term.err("no earbud mic route; using the device mic")
-                !RouteInfo.open(this, route) -> Term.err("could not latch the earbud route; using the default mic")
-            }
-        } else {
-            Term.out("mic: device — earbud route untouched, music keeps its quality")
         }
-        var preferred: RouteInfo? = if (earbudMic && route.device != null) route else null
+        when {
+            !earbudMic -> Term.out("mic: device — earbud route untouched, music keeps its quality")
+            preferred == null -> Term.err("no earbud mic route; using the device mic")
+            RouteInfo.open(this, route) -> routeLatched = true
+            else -> Term.err("could not latch the earbud route; using the default mic")
+        }
 
         val model = runCatching { Model(modelDir.absolutePath) }
             .getOrElse {
@@ -190,7 +191,10 @@ class VoiceService : Service() {
             while (running) {
                 val blocker = share.blocker()
                 if (blocker != null) {
-                    release(recorder, preferred != null)
+                    // Never clear the route in the middle of a call: that selection belongs to the
+                    // call, and pulling it could move call audio off the buds.
+                    release(recorder, routeOpen = blocker != MicShare.CALL && routeLatched)
+                    if (blocker != MicShare.CALL) routeLatched = false
                     recorder = null
                     micSharedWith = blocker
                     if (steppedAsideFor != blocker) {
@@ -208,9 +212,12 @@ class VoiceService : Service() {
 
                 var active = recorder
                 if (active == null) {
-                    if (preferred != null && !RouteInfo.open(this, preferred)) {
-                        Term.dim("earbud route unavailable — falling back to the default mic")
-                        preferred = null
+                    if (preferred != null) {
+                        routeLatched = RouteInfo.open(this, preferred)
+                        if (!routeLatched) {
+                            Term.dim("earbud route unavailable — falling back to the default mic")
+                            preferred = null
+                        }
                     }
                     active = buildRecorder(preferred) ?: break
                     runCatching { recognizer.reset() }
@@ -233,13 +240,19 @@ class VoiceService : Service() {
                 }
             }
         } finally {
-            release(recorder, preferred != null)
+            release(recorder, routeOpen = routeLatched && !inCall())
             share.stop()
             micSharedWith = ""
             runCatching { recognizer.close() }
             runCatching { model.close() }
             runCatching { RouteInfo.close(this) }
         }
+    }
+
+    /** A call owns audio routing while it runs; our preference must not fight it. */
+    private fun inCall(): Boolean {
+        val mode = getSystemService(AudioManager::class.java).mode
+        return mode == AudioManager.MODE_IN_CALL || mode == AudioManager.MODE_IN_COMMUNICATION
     }
 
     /** Drops the capture and the latched route, so music returns to A2DP instead of call audio. */

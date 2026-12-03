@@ -19,6 +19,11 @@ import android.os.Looper
  */
 class MicShare(context: Context) {
 
+    companion object {
+        /** Returned by [blocker] while the audio mode says a call is in progress. */
+        const val CALL = "a call"
+    }
+
     private val audio = context.applicationContext.getSystemService(AudioManager::class.java)
     private val handler = Handler(Looper.getMainLooper())
 
@@ -54,7 +59,7 @@ class MicShare(context: Context) {
     /** Whatever else wants the microphone right now, or null when it is ours to take. */
     fun blocker(): String? {
         val mode = audio.mode
-        if (mode == AudioManager.MODE_IN_CALL || mode == AudioManager.MODE_IN_COMMUNICATION) return "a call"
+        if (mode == AudioManager.MODE_IN_CALL || mode == AudioManager.MODE_IN_COMMUNICATION) return CALL
         return if (stranger) "another app" else null
     }
 
