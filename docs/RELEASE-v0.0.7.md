@@ -12,6 +12,9 @@ microphone hostage.
   another app records or a call starts, the listener stops recording, **releases the latched
   Bluetooth route** — so music returns to A2DP instead of staying in phone-call quality — and waits.
   When the microphone is free it takes the route back and resumes.
+- **It stays out of a call's way.** While a call is running the audio route belongs to the call, so
+  the listener drops its recorder but does not touch routing — no chance of pulling call audio off
+  the buds. Only another app makes it release the route.
 - **The buds' mic actually gets used.** A Bluetooth headset microphone is only delivered to the
   `VOICE_COMMUNICATION` source; `VOICE_RECOGNITION` is served from the phone without an error.
   Earbud mode now asks for `VOICE_COMMUNICATION` and opts out of capture privacy

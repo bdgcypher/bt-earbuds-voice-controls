@@ -54,11 +54,13 @@ Two of the three properties can be approximated on the phone side, and both are 
 anything we do not need**:
 
 1. **Give the microphone away (v0.0.7).** `MicShare` watches
-   `AudioManager.registerAudioRecordingCallback` and the audio mode. The moment another app records
-   or a call starts, the listener stops recording, **clears the latched Bluetooth route** (so music
-   returns to A2DP instead of staying in call quality) and waits. When the microphone is free it
-   latches the route again and resumes. It also opts out of audio-capture privacy
-   (`setPrivacySensitive(false)`) so it can never be the app that silences your assistant.
+   `AudioManager.registerAudioRecordingCallback` and the audio mode. The moment another app records,
+   the listener stops recording, **clears the latched Bluetooth route** (so music returns to A2DP
+   instead of staying in call quality) and waits. When the microphone is free it latches the route
+   again and resumes. During a *call* it drops the recorder but leaves routing alone — that decision
+   belongs to the call, and clearing it could pull call audio off the buds. It also opts out of
+   audio-capture privacy (`setPrivacySensitive(false)`) so it can never be the app that silences
+   your assistant.
 2. **Use the right input source (v0.0.7).** A Bluetooth microphone is only delivered to
    `VOICE_COMMUNICATION`; `VOICE_RECOGNITION` is silently served from the phone instead
    ([field notes](https://gist.github.com/jooray/08ad9660329e023435586e1d4b29272b)). The earbud mode
