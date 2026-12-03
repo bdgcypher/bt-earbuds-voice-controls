@@ -49,6 +49,28 @@ data class RouteInfo(val kind: RouteKind, val device: AudioDeviceInfo?, val labe
             }
         }
 
+        private val HEADSET_TYPES = setOf(
+            AudioDeviceInfo.TYPE_BLE_HEADSET,
+            AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+            AudioDeviceInfo.TYPE_BLUETOOTH_A2DP
+        )
+
+        /**
+         * The earbuds' own name, for the home screen. Prefers the communication route, since that is
+         * the device the microphone will actually come from, then any connected Bluetooth output.
+         */
+        fun deviceName(context: Context): String? {
+            val audio = context.getSystemService(AudioManager::class.java) ?: return null
+            val communication = audio.availableCommunicationDevices.firstOrNull {
+                it.type in HEADSET_TYPES && it.productName.isNotBlank()
+            }
+            if (communication != null) return communication.productName.toString()
+            return audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+                .firstOrNull { it.type in HEADSET_TYPES && it.productName.isNotBlank() }
+                ?.productName
+                ?.toString()
+        }
+
         /** Latches the route and waits for the callback-ish state to actually change. */
         fun open(context: Context, info: RouteInfo): Boolean {
             val device = info.device ?: return false

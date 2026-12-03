@@ -13,5 +13,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "ebc"
+rootProject.name = "whispercontrol"
 include(":app")

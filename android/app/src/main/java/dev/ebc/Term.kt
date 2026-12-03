@@ -37,4 +37,8 @@ object Term {
     fun observe(listener: (Line) -> Unit) {
         synchronized(listeners) { listeners += listener }
     }
+
+    fun unobserve(listener: (Line) -> Unit) {
+        synchronized(listeners) { listeners -= listener }
+    }
 }

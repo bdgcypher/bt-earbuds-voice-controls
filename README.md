@@ -1,4 +1,4 @@
-# bt-earbuds-voice-controls
+# WhisperControl (WC)
 
 Always-listening voice control (transport, volume, seek, "what's playing") for whatever media is
 currently playing, on Android first and Arch Linux second.

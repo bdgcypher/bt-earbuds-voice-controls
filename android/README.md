@@ -1,4 +1,4 @@
-# ebc — Android MVP
+# WhisperControl (WC) — Android MVP
 
 Always-listening voice control for whatever media is currently playing. Say **"next track"**,
 **"pause media"**, **"volume up"**, **"forward thirty seconds"**, **"what's playing"** — no wake word by
@@ -22,24 +22,29 @@ framework-views app with Vosk's native library, ~40 MB debug because it carries 
 ## First run
 
 1. Accept the microphone / bluetooth / notification prompts.
-2. Tap **grant** → enable *ebc* under notification access. Without it the app can only send blind
-   media keys: no player name, no metadata, no "what's playing". With it, commands target the active
-   `MediaSession` properly.
-3. Connect the earbuds, start music, tap **start**. The first start downloads the 41 MB speech model
-   once (offline afterwards). For an offline install:
+2. Tap **settings** (top right) → **grant** → enable *WhisperControl* under notification access.
+   Without it the app can only send blind media keys: no player name, no metadata, no "what's
+   playing". With it, commands target the active `MediaSession` properly.
+3. Connect the earbuds, start music, tap **start listening**. The first start downloads the 41 MB
+   speech model once (offline afterwards). For an offline install:
    `adb push vosk-model-small-en-us-0.15 /data/data/dev.ebc/files/`
 4. Say **"next track"**.
 
-The header shows the live route. `BLE_HEADSET` means LE Audio — music keeps its quality while the mic
+The home screen shows the earbud name and the dot-matrix state word (`LISTENING` / `IDLE`). The
+settings page shows the live route. `BLE_HEADSET` means LE Audio — music keeps its quality while the mic
 is open. `BLUETOOTH_SCO` means the Classic call profile, and the log says so explicitly, because that
 mode makes music sound like a phone call for as long as the mic is held.
 
 ## Controls
 
+Home screen: **start listening** / **stop listening** (one toggle) and the **settings** pill.
+
+Settings page:
+
 | Button | Does |
 |---|---|
-| start / stop | Start or stop the always-listening foreground service |
 | wake | Toggle whether the wake word is required. Off = any matching phrase acts |
+| mic | Earbud mic or phone mic |
 | prev / next / vol- / vol+ / status | Fire the action directly, no speech — for testing the media backend |
 | grant | Notification-access settings |
 | route | Probe which mic route the buds expose right now |
@@ -83,5 +88,9 @@ app/src/main/java/dev/ebc/
   core/      Grammar parser, matcher, normalisation — no Android imports, unit-tested on the JVM
   media/     SessionWatcher (notification listener) + MediaBackend (transport/volume/seek)
   voice/     VoiceService (foreground service, AudioRecord, Vosk), route probe, model fetch
-  ui/        MainActivity — the terminal
+  ui/        MainActivity (home: device + state + toggle), SettingsActivity (diagnostics + log)
 ```
+
+The launcher icon is a vector dot-matrix WC (`res/drawable/ic_launcher_foreground.xml`, adaptive in
+`res/mipmap-anydpi-v26`), so it stays crisp at every density and still works as a themed monochrome
+icon.

@@ -91,7 +91,7 @@ class VoiceService : Service() {
         val manager = getSystemService(NotificationManager::class.java)
         if (manager.getNotificationChannel(CHANNEL) == null) {
             manager.createNotificationChannel(
-                NotificationChannel(CHANNEL, "listening", NotificationManager.IMPORTANCE_LOW)
+                NotificationChannel(CHANNEL, "WhisperControl listening", NotificationManager.IMPORTANCE_LOW)
             )
         }
         val open = PendingIntent.getActivity(
@@ -103,7 +103,7 @@ class VoiceService : Service() {
         )
         val wake = if (Config.requireWake(this)) "say \"media next track\"" else "listening — no wake word"
         val notification: Notification = Notification.Builder(this, CHANNEL)
-            .setContentTitle("ebc — listening")
+            .setContentTitle("WhisperControl — listening")
             .setContentText(wake)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setContentIntent(open)

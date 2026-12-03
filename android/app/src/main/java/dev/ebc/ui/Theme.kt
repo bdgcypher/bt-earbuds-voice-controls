@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.view.MotionEvent
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -73,7 +74,7 @@ object Theme {
                 setStroke(dp(context, 1), if (accent) ACCENT else INK)
             } else {
                 setColor(Color.TRANSPARENT)
-                setStroke(dp(context, 1), HAIRLINE)
+                setStroke(dp(context, 1), if (accent) ACCENT else HAIRLINE)
             }
         }
 
@@ -103,6 +104,39 @@ object Theme {
                 background = pillShape(context, filled = false, accent = accent)
                 setTextColor(if (accent) ACCENT else INK)
             }, 140)
+        }
+    }
+
+    /**
+     * A wide capsule action: solid white with black ink when filled (the primary call to action),
+     * an outline with red ink when `accent` marks the way out (stop listening).
+     */
+    fun button(
+        context: Context,
+        label: String,
+        filled: Boolean,
+        accent: Boolean = false,
+        heightDp: Int = 56
+    ): TextView = TextView(context).apply {
+        text = label.uppercase()
+        textSize = 11f
+        letterSpacing = 0.22f
+        typeface = displayTypeface()
+        includeFontPadding = false
+        gravity = Gravity.CENTER
+        setTextColor(if (filled) BG else if (accent) ACCENT else INK)
+        background = pillShape(context, filled = filled, accent = accent)
+        isClickable = true
+        isFocusable = true
+        layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, dp(context, heightDp)
+        )
+        setOnTouchListener { view, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> view.alpha = 0.62f
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> view.alpha = 1f
+            }
+            false
         }
     }
 

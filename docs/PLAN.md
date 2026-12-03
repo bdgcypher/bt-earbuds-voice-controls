@@ -1,6 +1,7 @@
 # Earbud Voice Controls — plan
 
-Working name: **`ebc`** (earbud controls). Sideloaded tool, no store, no accounts, no network.
+Name: **WhisperControl** (`WC`) — package id stays `dev.ebc` for upgrades. Sideloaded tool, no store,
+no accounts, no network.
 
 Goal: always-listening voice control of whatever media is currently playing, on the device the
 earbuds are connected to. Commands: transport, volume, seek, "what's playing".
