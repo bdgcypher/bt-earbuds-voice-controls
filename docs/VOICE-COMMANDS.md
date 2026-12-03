@@ -72,12 +72,17 @@ anything we do not need**:
    The settings screen already shows which route is live; `BLE_HEADSET` is the one that keeps the
    music intact, `BLUETOOTH_SCO` is the one that turns everything into a phone call.
 
+   **These buds do not have it.** Huawei's specification lists SBC, AAC and L2HC only, and reviews
+   confirm there is no LC3 and no LE Audio in the FreeClip 2, so this pair always negotiates Classic
+   — and always sends the music to call quality while the phone holds the bud microphone. LE Audio
+   is a reason to change earbuds, not a setting we can switch on.
+
 ## What you still cannot have
 
 | | Galaxy Buds 3/4 Pro | WhisperControl on FreeClip 2 |
 |---|---|---|
 | Where recognition runs | On the bud | On the phone |
-| Music while listening | Untouched (A2DP/LE) | Untouched only on LE Audio; call quality on classic SCO |
+| Music while listening | Untouched (A2DP/LE) | Call quality on classic SCO — these buds have no LE Audio |
 | Microphone while listening | Always free | Free as soon as another app asks — we step aside |
 | Wake word | None | None (optional `media` / `audio`) |
 | Phrase set | ~8 fixed, must match exactly | Grammar file, tolerant matching, any command we define |

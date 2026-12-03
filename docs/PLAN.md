@@ -47,9 +47,12 @@ Two escape hatches, both real:
 1. **LE Audio (LC3).** Unlike Classic, LE Audio can carry capture and playback at once: Android's
    docs say headsets "can maintain high output audio quality when using microphones… input and
    output sampling can reach 32 kHz". Windows 11 shipped the same thing in 2025.
-2. **In-app capture.** Keeping high-quality playback while using the earbud mic is doable without
-   root *when our app is the one capture owner* — which is exactly our case, since we are not a
-   call app, we just hold the route.
+2. **A vendor microphone channel that never opens SCO.** The only no-root way seen in the wild:
+   LibrePods reads AirPods microphone audio off its own L2CAP socket while A2DP keeps streaming,
+   because the audio framework is never asked for a Bluetooth microphone. It needs the vendor
+   protocol reverse-engineered; Huawei's lives inside the HarmonyOS / Audio Connect stack. Not a
+   path for us. Being "the only app capturing" does *not* help — the profile switch belongs to the
+   link, not to app ownership.
 
 ### BLE is not LE Audio
 
@@ -61,7 +64,7 @@ BLE" is true and does not settle the question. Checked against the published spe
 | Device | BT | Codecs | LE Audio? |
 |---|---|---|---|
 | Galaxy Buds 3 | 5.4, profiles include TMAP + PBP | AAC, SBC, SSC | **Yes** — Samsung's own spec sheet lists it. Caveat: Samsung is silent on LC3 (SSC may be the codec actually in use), and users report the LE Audio toggle vanishing after One UI 8 / Android 16, silently reverting to SSC. |
-| Huawei FreeClip 2 | 6.0 | SBC, AAC, L2HC, LC3 | **Probably** — reviewers list LC3, which implies LE Audio; Huawei's own page advertises only SBC/AAC/L2HC, and L2HC needs a HarmonyOS phone. |
+| Huawei FreeClip 2 | 6.0 | SBC, AAC, L2HC | **No.** Huawei's own spec sheet lists SBC/AAC/L2HC only, and reviews confirm no LC3 and no LE Audio. The pair always negotiates Classic, so its mic always costs music quality. |
 | Tribit QuietPlus 50 | 5.0 (QCC3003) | SBC, AAC | **No.** Classic-only ROM chip from 2020 — no LC3, no isochronous channels. And it is over-ear, not an earbud. |
 
 So: do not assume, **probe**. The app decides at runtime and shows which route it got, because a
