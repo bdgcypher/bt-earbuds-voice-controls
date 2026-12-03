@@ -84,7 +84,7 @@ class DotMatrixView(
 
         /** 5x7 bitmaps, one int per row, most significant bit leftmost. */
         val Font: Map<Char, IntArray> = mapOf(
-            'W' to intArrayOf(0b10101, 0b10101, 0b10101, 0b10101, 0b01110, 0b01010, 0b01010),
+            'W' to intArrayOf(0b10001, 0b10001, 0b10001, 0b10101, 0b10101, 0b11011, 0b10001),
             'E' to intArrayOf(0b11111, 0b10000, 0b10000, 0b11110, 0b10000, 0b10000, 0b11111),
             'B' to intArrayOf(0b11110, 0b10001, 0b10001, 0b11110, 0b10001, 0b10001, 0b11110),
             'C' to intArrayOf(0b01110, 0b10001, 0b10000, 0b10000, 0b10000, 0b10001, 0b01110),
