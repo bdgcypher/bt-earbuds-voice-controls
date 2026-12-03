@@ -51,7 +51,7 @@ class MatcherTest {
         assertAction(Action.Next, "next song please")
         assertAction(Action.Previous, "previous")
         assertAction(Action.Previous, "go back")
-        assertAction(Action.Pause, "pause")
+        assertAction(Action.Pause, "pause media")
         assertAction(Action.Pause, "pause the music")
         assertAction(Action.Play, "play music")
         assertAction(Action.Play, "resume")

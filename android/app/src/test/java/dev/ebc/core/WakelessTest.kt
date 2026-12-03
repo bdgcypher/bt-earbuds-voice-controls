@@ -30,6 +30,6 @@ class WakelessTest {
     fun wakeWordStillWinsWhenEnabled() {
         assertEquals(listOf("media", "audio"), grammar.wakeKeywords)
         assertEquals("next", matcher.match("audio next track")?.commandId)
-        assertNotNull(matcher.match("media play it later"))
+        assertNotNull(matcher.match("media play the music"))
     }
 }

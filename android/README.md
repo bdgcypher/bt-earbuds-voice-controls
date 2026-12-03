@@ -1,7 +1,7 @@
 # ebc — Android MVP
 
 Always-listening voice control for whatever media is currently playing. Say **"next track"**,
-**"pause"**, **"volume up"**, **"forward thirty seconds"**, **"what's playing"** — no wake word by
+**"pause media"**, **"volume up"**, **"forward thirty seconds"**, **"what's playing"** — no wake word by
 default, all offline, all on device.
 
 Everything the app does shows up in its own terminal log, so a wrong guess is visible rather than

@@ -20,12 +20,12 @@ phrases = ["previous", "previous track", "back", "go back", "last song"]
 [[command]]
 id = "play"
 action = "play"
-phrases = ["play", "play music", "resume", "continue", "keep going"]
+phrases = ["play media", "play music", "resume", "continue", "keep going"]
 
 [[command]]
 id = "pause"
 action = "pause"
-phrases = ["pause", "pause music", "stop music", "stop"]
+phrases = ["pause media", "pause music", "stop music", "stop"]
 
 [[command]]
 id = "toggle"
