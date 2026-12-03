@@ -68,6 +68,7 @@ class SettingsActivity : Activity() {
         root.addView(status("listening"))
         root.addView(status("route"))
         root.addView(status("mic"))
+        root.addView(status("sharing"))
         root.addView(status("notification"))
         root.addView(status("last"))
         root.addView(gap(18))
@@ -234,6 +235,8 @@ class SettingsActivity : Activity() {
         val degraded = route.degradesMusic && Config.micSource(this) == Config.MIC_EARBUD
         set("route", "${route.kind} · ${route.label}", if (degraded) Theme.ACCENT else Theme.BODY)
         set("mic", Config.micSource(this), Theme.BODY)
+        val shared = VoiceService.micSharedWith
+        set("sharing", shared.ifBlank { "ours alone" }, if (shared.isBlank()) Theme.BODY else Theme.ACCENT)
         set("notification", if (SessionWatcher.granted()) "granted" else "missing — tap grant",
             if (SessionWatcher.granted()) Theme.BODY else Theme.ACCENT)
         val last = VoiceService.lastCommand.ifBlank { "—" }

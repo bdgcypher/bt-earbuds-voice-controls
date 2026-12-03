@@ -11,8 +11,8 @@ android {
         applicationId = "dev.ebc"
         minSdk = 31
         targetSdk = 34
-        versionCode = 6
-        versionName = "0.0.6"
+        versionCode = 7
+        versionName = "0.0.7"
     }
 
     // The grammar lives at the repo root: one file shared with the desktop client.

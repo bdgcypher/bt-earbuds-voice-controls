@@ -35,6 +35,13 @@ settings page shows the live route. `BLE_HEADSET` means LE Audio — music keeps
 is open. `BLUETOOTH_SCO` means the Classic call profile, and the log says so explicitly, because that
 mode makes music sound like a phone call for as long as the mic is held.
 
+The listener also gets out of the way: the moment another app records or a call starts it stops
+recording and **releases the Bluetooth route**, so the music returns to full quality while that app
+has the microphone, and it resumes by itself afterwards. The `sharing` row shows the current owner
+(`OURS ALONE`, `ANOTHER APP`, `A CALL`). Why this cannot be done the way Galaxy Buds do it —
+recognition on the bud, the phone never opening a microphone — is in
+[docs/VOICE-COMMANDS.md](../docs/VOICE-COMMANDS.md).
+
 ## Controls
 
 Home screen: **start listening** / **stop listening** (one toggle) and the **settings** pill.

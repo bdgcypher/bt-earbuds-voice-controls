@@ -54,6 +54,10 @@ class VoiceService : Service() {
             private set
         @Volatile var lastCommand: String = ""
             private set
+
+        /** Whoever else holds the microphone right now; blank when it is ours. */
+        @Volatile var micSharedWith: String = ""
+            private set
     }
 
     private var worker: Thread? = null
@@ -80,6 +84,7 @@ class VoiceService : Service() {
     override fun onDestroy() {
         running = false
         listening = false
+        micSharedWith = ""
         runCatching { RouteInfo.close(this) }
         tone?.release()
         tone = null
@@ -147,6 +152,7 @@ class VoiceService : Service() {
         } else {
             Term.out("mic: device — earbud route untouched, music keeps its quality")
         }
+        var preferred: RouteInfo? = if (earbudMic && route.device != null) route else null
 
         val model = runCatching { Model(modelDir.absolutePath) }
             .getOrElse {
@@ -166,22 +172,54 @@ class VoiceService : Service() {
 
         tone = runCatching { ToneGenerator(AudioManager.STREAM_MUSIC, 40) }.getOrNull()
 
-        val recorder = buildRecorder(if (earbudMic) route else null)
-        if (recorder == null) {
-            stopSelf()
-            return
-        }
-        recorder.startRecording()
-        Term.out(
-            if (requireWake) "listening for \"${grammar.wakeKeywords.firstOrNull() ?: "…"}\""
-            else "listening (wake word off)"
-        )
-
+        // A Galaxy Bud recognises its commands on the bud, so the phone never opens a microphone at
+        // all. We have no such hook (docs/VOICE-COMMANDS.md), so the next best thing: hold nothing
+        // that anyone else might want — give up the recorder AND the Bluetooth route as soon as
+        // another app or a call takes the microphone, then come back when it is free again.
+        val share = MicShare(this).also { it.start() }
         val buffer = ShortArray(3200) // 200 ms at 16 kHz
+        var recorder: AudioRecord? = null
+        var steppedAsideFor: String? = null
         var lastPartialAt = 0L
+
         try {
+            Term.out(
+                if (requireWake) "listening for \"${grammar.wakeKeywords.firstOrNull() ?: "…"}\""
+                else "listening (wake word off)"
+            )
             while (running) {
-                val read = recorder.read(buffer, 0, buffer.size)
+                val blocker = share.blocker()
+                if (blocker != null) {
+                    release(recorder, preferred != null)
+                    recorder = null
+                    micSharedWith = blocker
+                    if (steppedAsideFor != blocker) {
+                        steppedAsideFor = blocker
+                        Term.dim("$blocker has the mic — stepped aside")
+                    }
+                    Thread.sleep(400)
+                    continue
+                }
+                if (steppedAsideFor != null) {
+                    steppedAsideFor = null
+                    micSharedWith = ""
+                    Term.out("mic free again — listening")
+                }
+
+                var active = recorder
+                if (active == null) {
+                    if (preferred != null && !RouteInfo.open(this, preferred)) {
+                        Term.dim("earbud route unavailable — falling back to the default mic")
+                        preferred = null
+                    }
+                    active = buildRecorder(preferred) ?: break
+                    runCatching { recognizer.reset() }
+                    active.startRecording()
+                    share.claim(active.audioSessionId)
+                    recorder = active
+                }
+
+                val read = active.read(buffer, 0, buffer.size)
                 if (read <= 0) continue
                 if (recognizer.acceptWaveForm(buffer, read)) {
                     handle(field(recognizer.result), matcher, media, wakeWords, requireWake)
@@ -195,12 +233,22 @@ class VoiceService : Service() {
                 }
             }
         } finally {
-            runCatching { recorder.stop() }
-            runCatching { recorder.release() }
+            release(recorder, preferred != null)
+            share.stop()
+            micSharedWith = ""
             runCatching { recognizer.close() }
             runCatching { model.close() }
             runCatching { RouteInfo.close(this) }
         }
+    }
+
+    /** Drops the capture and the latched route, so music returns to A2DP instead of call audio. */
+    private fun release(recorder: AudioRecord?, routeOpen: Boolean) {
+        recorder?.let {
+            runCatching { it.stop() }
+            runCatching { it.release() }
+        }
+        if (routeOpen) RouteInfo.close(this)
     }
 
     private fun loadGrammar(): Grammar? = runCatching {
@@ -246,9 +294,16 @@ class VoiceService : Service() {
         val minimum = AudioRecord.getMinBufferSize(
             SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
         )
+        // VOICE_COMMUNICATION is the only source Android routes to a Bluetooth headset's mic; with
+        // VOICE_RECOGNITION the request is silently ignored and the phone mic records instead. Since
+        // that source is private by default — it would lock a voice assistant out — opt out of the
+        // privacy policy on it so the buds' mic stays shareable.
+        val source = if (preferredRoute?.device != null) MediaRecorder.AudioSource.VOICE_COMMUNICATION
+        else MediaRecorder.AudioSource.VOICE_RECOGNITION
         val recorder = runCatching {
             AudioRecord.Builder()
-                .setAudioSource(MediaRecorder.AudioSource.VOICE_RECOGNITION)
+                .setAudioSource(source)
+                .setPrivacySensitive(false)
                 .setAudioFormat(
                     AudioFormat.Builder()
                         .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
